@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>织墨 (PlotWeaver) - Advanced Edition</title>
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: { brand: '#3b82f6', darkBg: '#1e293b' }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+        .scene-checked { text-decoration: line-through; color: #9ca3af; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans h-screen overflow-hidden">
+    <div id="app" class="flex h-screen w-full">
+        
+        <!-- ================= LEFT MODULE: Management Panel ================= -->
+        <div class="w-80 bg-white border-r border-gray-200 flex flex-col h-full shadow-sm z-20 shrink-0">
+            <!-- App Branding -->
+            <div class="h-16 flex items-center px-6 border-b border-gray-200 shrink-0">
+                <span class="text-xl font-bold text-gray-800"><i class="fa-solid fa-pen-nib text-brand mr-2"></i>织墨 <span class="text-sm font-normal text-gray-400">PlotWeaver</span></span>
+            </div>
+
+            <!-- Tab Navigation (Reordered: Project -> Outline -> Character -> Inspiration) -->
+            <div class="flex border-b border-gray-200 bg-gray-50 text-xs font-medium shrink-0">
+                <!-- 1. PROJECT IS NOW FIRST -->
+                <button @click="activeTab = 'project'" :class="{'text-emerald-600 bg-white border-b-2 border-emerald-500': activeTab === 'project', 'text-gray-500 hover:text-emerald-600': activeTab !== 'project'}" class="flex-1 py-3 text-center transition-colors font-bold">项目 Project</button>
+                
+                <!-- 2. OUTLINE IS SECOND -->
+                <button @click="activeTab = 'outline'" :class="{'text-brand bg-white border-b-2 border-brand': activeTab === 'outline', 'text-gray-500 hover:text-gray-700': activeTab !== 'outline'}" class="flex-1 py-3 text-center transition-colors">大纲 Outline</button>
+                
+                <button @click="activeTab = 'character'" :class="{'text-brand bg-white border-b-2 border-brand': activeTab === 'character', 'text-gray-500 hover:text-gray-700': activeTab !== 'character'}" class="flex-1 py-3 text-center transition-colors">人物 Char</button>
+                <button @click="activeTab = 'inspiration'" :class="{'text-brand bg-white border-b-2 border-brand': activeTab === 'inspiration', 'text-gray-500 hover:text-gray-700': activeTab !== 'inspiration'}" class="flex-1 py-3 text-center transition-colors">灵感 Idea</button>
+            </div>
+
+            <!-- Tab Content Area -->
+            <div class="flex-1 overflow-y-auto p-4 bg-gray-50">
+                
+                <!-- 1. PROJECT MANAGEMENT -->
+                <div v-if="activeTab === 'project'" class="space-y-4">
+                    <button @click="createNewProject" class="w-full py-3 bg-emerald-500 text-white rounded-lg text-sm font-bold shadow-md hover:bg-emerald-600 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-folder-plus text-lg"></i> 创建新项目 (New Project)
+                    </button>
+
+                    <div class="mt-6">
+                        <h3 class="text-xs font-bold text-gray-400 uppercase mb-3">我的项目 (My Projects)</h3>
+                        <div class="space-y-2">
+                            <div v-for="(proj, index) in projects" :key="proj.id" @click="switchProject(index)" :class="{'border-emerald-500 bg-emerald-50': currentProjectIndex === index, 'border-gray-200 bg-white hover:border-emerald-300': currentProjectIndex !== index}" class="p-4 rounded-lg border cursor-pointer transition shadow-sm relative">
+                                <div v-if="currentProjectIndex === index" class="absolute top-0 right-0 bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-bl-lg rounded-tr-lg font-bold">当前 (Active)</div>
+                                <h4 class="font-bold text-sm text-gray-800 mb-2">{{ proj.name }}</h4>
+                                <div class="flex items-center gap-4 text-xs text-gray-500">
+                                    <span><i class="fa-solid fa-file-lines mr-1 text-gray-400"></i>{{ proj.articles.length }} 章节</span>
+                                    <span><i class="fa-solid fa-users mr-1 text-gray-400"></i>{{ proj.characters.length }} 角色</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. Outline / Articles -->
+                <div v-if="activeTab === 'outline'" class="space-y-3">
+                    <div v-for="(article, index) in currentProject.articles" :key="index" @click="loadArticle(index)" :class="{'border-brand bg-blue-50': currentMainView === 'editor' && currentArticleIndex === index, 'border-gray-200 bg-white hover:border-brand/50': currentMainView !== 'editor' || currentArticleIndex !== index}" class="p-3 rounded-lg border cursor-pointer transition-colors shadow-sm relative">
+                        <h4 class="font-bold text-sm text-gray-800 mb-1">{{ article.title || '无标题文章' }}</h4>
+                        <div class="flex justify-between items-center text-xs text-gray-500">
+                            <span class="truncate pr-2">{{ article.content.substring(0, 15) || '暂无内容...' }}</span>
+                            <span class="bg-gray-100 px-1.5 py-0.5 rounded text-[10px] whitespace-nowrap">{{ completedScenesCount(article) }}/{{ article.scenes.length }} 场次</span>
+                        </div>
+                    </div>
+                    <button @click="createNewArticle" class="w-full py-2 border-2 border-dashed border-brand/50 bg-blue-50 text-brand rounded-lg text-sm hover:bg-blue-100 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 新建章节
+                    </button>
+                </div>
+
+                <!-- 3. Character List -->
+                <div v-if="activeTab === 'character'" class="space-y-3">
+                    <div v-for="(char, index) in currentProject.characters" :key="index" @click="editCharacter(index)" :class="{'border-brand bg-blue-50': currentMainView === 'character' && currentCharIndex === index, 'border-gray-200 bg-white hover:border-brand/50': currentMainView !== 'character' || currentCharIndex !== index}" class="p-3 border rounded-lg shadow-sm cursor-pointer transition">
+                        <div class="flex items-center gap-3">
+                            <img :src="char.avatar" class="w-10 h-10 rounded-full border border-gray-200 bg-white">
+                            <div>
+                                <h4 class="font-bold text-sm text-gray-800">{{ char.name || '未命名角色' }}</h4>
+                                <span class="text-[10px] bg-gray-200 px-1.5 py-0.5 rounded text-gray-600">{{ char.role || '未知身份' }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button @click="createNewCharacter" class="w-full py-2 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 text-sm hover:text-brand hover:border-brand hover:bg-blue-50 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-user-plus"></i> 添加新角色
+                    </button>
+                </div>
+
+                <!-- 4. Inspirations (Now with Strength & Category) -->
+                <div v-if="activeTab === 'inspiration'" class="space-y-4">
+                    <div class="bg-white p-3 border border-gray-200 rounded-lg shadow-sm">
+                        <textarea v-model="newInspiration.content" class="w-full text-sm resize-none outline-none mb-2 text-gray-700 bg-transparent border-b border-gray-100 pb-2" rows="3" placeholder="快速捕获突发灵感..."></textarea>
+                        
+                        <div class="flex justify-between items-center mt-2">
+                            <div class="flex gap-2">
+                                <select v-model="newInspiration.type" class="text-[11px] border border-gray-200 rounded p-1 text-gray-600 outline-none bg-gray-50">
+                                    <option value="情节">情节 Plot</option>
+                                    <option value="设定">设定 Lore</option>
+                                    <option value="台词">台词 Dialog</option>
+                                </select>
+                                <select v-model="newInspiration.strength" class="text-[11px] border border-gray-200 rounded p-1 text-gray-600 outline-none bg-gray-50">
+                                    <option value="1">★ 普通 (Normal)</option>
+                                    <option value="2">★★ 重要 (Strong)</option>
+                                    <option value="3">★★★ 核心 (Core)</option>
+                                </select>
+                            </div>
+                            <button @click="saveInspiration" class="bg-brand text-white text-xs px-3 py-1.5 rounded hover:bg-blue-600 transition font-medium">保存</button>
+                        </div>
+                    </div>
+
+                    <!-- Displaying Inspirations with Strength indicators -->
+                    <div v-for="(insp, index) in currentProject.inspirations" :key="index" class="p-3 bg-amber-50 border border-amber-100 rounded-lg shadow-sm relative group">
+                        <div class="flex justify-between items-center mb-1.5">
+                            <span class="text-[10px] font-bold text-amber-700 bg-amber-200/50 px-1.5 py-0.5 rounded">{{ insp.type }}</span>
+                            <span class="text-xs text-amber-500" title="灵感强度 (Strength)">{{ '★'.repeat(insp.strength) }}</span>
+                        </div>
+                        <p class="text-sm text-gray-700 leading-relaxed">{{ insp.content }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= MAIN MODULE: Dynamic Area ================= -->
+        <div class="flex-1 flex bg-white relative overflow-hidden">
+            
+            <!-- VIEW A: THE EDITOR & SCENE TRACKER -->
+            <template v-if="currentMainView === 'editor'">
+                
+                <!-- EMPTY PROJECT STATE -->
+                <div v-if="currentProject.articles.length === 0" class="flex-1 flex flex-col items-center justify-center text-gray-400">
+                    <i class="fa-solid fa-book-open text-6xl mb-4 text-gray-200"></i>
+                    <h2 class="text-xl font-bold text-gray-600 mb-2">项目 "{{ currentProject.name }}" 暂无章节</h2>
+                    <p class="text-sm mb-6">点击下方按钮或左侧 "大纲" 面板创建第一章。</p>
+                    <button @click="createNewArticle" class="bg-brand text-white px-6 py-2 rounded-lg font-medium shadow-md hover:bg-blue-600 transition flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 新建章节
+                    </button>
+                </div>
+
+                <!-- NORMAL TEXT EDITOR -->
+                <div v-else class="flex-1 flex flex-col h-full overflow-hidden relative">
+                    <div class="h-16 px-8 flex items-center justify-between border-b border-gray-100 shrink-0">
+                        <div class="text-sm text-gray-400"><i class="fa-solid fa-chart-bar mr-1"></i>字数统计: {{ wordCount }}</div>
+                        <button @click="showSceneTracker = !showSceneTracker" :class="showSceneTracker ? 'bg-brand text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'" class="px-3 py-1.5 rounded text-sm transition-colors flex items-center gap-2">
+                            <i class="fa-solid fa-list-check"></i> {{ showSceneTracker ? '隐藏场次 (Hide Scenes)' : '显示场次 (Show Scenes)' }}
+                        </button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto px-8 py-12 flex justify-center">
+                        <div class="w-full max-w-3xl pb-32">
+                            <input v-if="currentArticle" v-model="currentArticle.title" class="w-full text-3xl font-bold text-gray-800 mb-8 outline-none bg-transparent placeholder-gray-300" placeholder="输入章节标题...">
+                            <textarea v-if="currentArticle" v-model="currentArticle.content" class="w-full h-[600px] text-lg leading-loose text-gray-700 resize-none outline-none bg-transparent" placeholder="开始沉浸创作..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Sidebar: SCENE TRACKER -->
+                <div v-if="showSceneTracker && currentProject.articles.length > 0" class="w-80 bg-gray-50 border-l border-gray-200 flex flex-col h-full shadow-[-4px_0_15px_-3px_rgba(0,0,0,0.02)] shrink-0 z-10 transition-all">
+                    <div class="p-4 border-b border-gray-200 bg-white flex justify-between items-center shrink-0">
+                        <h3 class="font-bold text-gray-800"><i class="fa-solid fa-clapperboard text-brand mr-2"></i>本章场次 (Scenes)</h3>
+                    </div>
+                    
+                    <div class="flex-1 overflow-y-auto p-4 space-y-3">
+                        <div v-for="(scene, index) in currentArticle?.scenes" :key="index" :class="scene.isWritten ? 'bg-white border-emerald-200 opacity-70' : 'bg-white border-gray-200 shadow-sm'" class="p-3 rounded-lg border group relative">
+                            <div class="flex items-start gap-2">
+                                <input type="checkbox" v-model="scene.isWritten" class="mt-1.5 w-4 h-4 text-brand rounded border-gray-300 cursor-pointer">
+                                <div class="flex-1">
+                                    <input v-model="scene.title" :class="{'scene-checked': scene.isWritten}" class="w-full font-bold text-sm text-gray-800 bg-transparent outline-none mb-1" placeholder="场次标题...">
+                                    <textarea v-model="scene.desc" :class="{'scene-checked': scene.isWritten}" class="w-full text-xs text-gray-500 bg-transparent outline-none resize-none" rows="2" placeholder="发生什么事？细节是什么？"></textarea>
+                                </div>
+                                <button @click="deleteScene(index)" class="text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><i class="fa-solid fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+
+                        <button @click="addScene" class="w-full py-2 border border-dashed border-gray-300 rounded bg-gray-50 text-gray-500 text-xs hover:text-brand hover:border-brand hover:bg-blue-50 transition flex items-center justify-center gap-1 mt-2">
+                            <i class="fa-solid fa-plus"></i> 添加新场次追踪
+                        </button>
+                    </div>
+                </div>
+            </template>
+
+            <!-- VIEW B: THE CHARACTER EDITOR -->
+            <template v-if="currentMainView === 'character' && currentCharacter">
+                <div class="flex-1 flex flex-col h-full bg-white overflow-y-auto">
+                    <!-- Top header -->
+                    <div class="h-16 px-8 flex items-center border-b border-gray-100 shrink-0 sticky top-0 bg-white/90 backdrop-blur z-10">
+                        <button @click="currentMainView = 'editor'" class="text-gray-500 hover:text-brand text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-arrow-left"></i> 返回写作区域
+                        </button>
+                    </div>
+
+                    <div class="p-12 max-w-4xl mx-auto w-full">
+                        <div class="flex items-end gap-6 mb-10">
+                            <img :src="currentCharacter.avatar" class="w-24 h-24 rounded-full border-4 border-gray-100 shadow-md">
+                            <div class="flex-1">
+                                <input v-model="currentCharacter.name" class="text-4xl font-bold text-gray-800 outline-none bg-transparent w-full mb-2 placeholder-gray-300" placeholder="角色姓名">
+                                <div class="flex gap-2">
+                                    <span class="text-sm font-medium text-gray-500 py-1">身份/定位:</span>
+                                    <input v-model="currentCharacter.role" class="text-sm bg-gray-100 px-3 py-1 rounded outline-none w-48 text-gray-700" placeholder="例如：主角/反派">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Level 1: Desire & Weakness -->
+                        <div class="grid grid-cols-2 gap-8 mb-8">
+                            <div class="bg-blue-50/50 p-5 rounded-xl border border-blue-100">
+                                <h3 class="font-bold text-blue-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-fire text-blue-500"></i> 核心欲望 (Desire)</h3>
+                                <textarea v-model="currentCharacter.desire" class="w-full bg-transparent outline-none text-sm text-gray-700 resize-none h-20" placeholder="这个角色最想得到什么？"></textarea>
+                            </div>
+                            <div class="bg-rose-50/50 p-5 rounded-xl border border-rose-100">
+                                <h3 class="font-bold text-rose-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-heart-crack text-rose-500"></i> 性格弱点 (Weakness)</h3>
+                                <textarea v-model="currentCharacter.weakness" class="w-full bg-transparent outline-none text-sm text-gray-700 resize-none h-20" placeholder="什么会导致这个角色失败？"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Level 2: NEW FEATURE - Skills & Achievements -->
+                        <div class="grid grid-cols-2 gap-8 mb-8">
+                            <div class="bg-emerald-50/50 p-5 rounded-xl border border-emerald-100">
+                                <h3 class="font-bold text-emerald-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-bolt text-emerald-500"></i> 技能与能力 (Skills & Abilities)</h3>
+                                <textarea v-model="currentCharacter.skills" class="w-full bg-transparent outline-none text-sm text-gray-700 resize-none h-24" placeholder="角色精通什么？战斗力、智力或特殊特长..."></textarea>
+                            </div>
+                            <div class="bg-amber-50/50 p-5 rounded-xl border border-amber-100">
+                                <h3 class="font-bold text-amber-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-trophy text-amber-500"></i> 高光成就 (Achievements & Milestones)</h3>
+                                <textarea v-model="currentCharacter.achievements" class="w-full bg-transparent outline-none text-sm text-gray-700 resize-none h-24" placeholder="角色达成过哪些惊人的伟业？记录高光时刻..."></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Level 3: Appearance & Lore -->
+                        <div class="bg-gray-50 p-5 rounded-xl border border-gray-200 mb-8">
+                            <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-masks-theater text-gray-500"></i> 性格特征与外貌 (Traits & Appearance)</h3>
+                            <textarea v-model="currentCharacter.traits" class="w-full bg-transparent outline-none text-sm text-gray-700 resize-none h-24" placeholder="外貌描写、习惯性动作、口癖等..."></textarea>
+                        </div>
+
+                        <div class="bg-gray-50 p-5 rounded-xl border border-gray-200 pb-16">
+                            <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2"><i class="fa-solid fa-book-open text-gray-500"></i> 过往经历 (Experiences & Backstory)</h3>
+                            <textarea v-model="currentCharacter.experiences" class="w-full bg-transparent outline-none text-sm leading-relaxed text-gray-700 resize-none h-48" placeholder="详细记录角色的背景故事、创伤或高光时刻..."></textarea>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, reactive, computed } = Vue;
+
+        createApp({
+            setup() {
+                // UI States: Default changed to 'project'
+                const activeTab = ref('project'); 
+                const currentMainView = ref('editor'); 
+                const showSceneTracker = ref(true); 
+
+                // Data Models
+                const projects = ref([
+                    {
+                        id: 1,
+                        name: '默认项目 (Default)',
+                        articles:[
+                            { 
+                                title: '第1章：灰烬中的信', 
+                                content: '夜色如浓墨般化不开。\n\n亚历克斯站在小巷深处，捏紧了口袋里那枚中空的硬币。不远处传来了靴子踩在积水上的声音——很沉，一听就是装配了军用级机械义肢的家伙。\n\n"你果然还是来了。"',
+                                scenes:[
+                                    { title: '暗巷等待', desc: '主角在小巷里等待接头人，描写环境氛围。', isWritten: true },
+                                    { title: '神秘人出现', desc: '出现的人是带有义肢的赏金猎人。发生口角。', isWritten: false },
+                                    { title: '逃脱', desc: '利用下水道的机关逃离。', isWritten: false }
+                                ]
+                            }
+                        ],
+                        characters:[
+                            { 
+                                name: '亚历克斯 (Alex)', role: '主角', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Alex', 
+                                desire: '寻找在星际战争中失踪的妹妹', weakness: '极度缺乏安全感，无法轻信他人，容易推开想帮他的人。',
+                                skills: '顶级机械维修技术，精通黑市枪械组装与格斗。', achievements: '曾在十三岁时，单枪匹马毁掉了一个地下帮派，成为赏金猎人圈子的传说。',
+                                traits: '冰蓝色的眼睛。紧张时习惯性地摩挲口袋里的硬币。不爱说话。', experiences: '五岁时在下城区流浪...'
+                            }
+                        ],
+                        inspirations:[
+                            { content: '他手中的硬币其实是中空的，里面藏着密码。', type: '设定', strength: '2' },
+                            { content: '结尾的高潮必须安排在暴雨中，为了掩盖机械损坏的声音。', type: '情节', strength: '3' }
+                        ]
+                    }
+                ]);
+
+                // Project Logic
+                const currentProjectIndex = ref(0);
+                const currentProject = computed(() => projects.value[currentProjectIndex.value]);
+
+                const createNewProject = () => {
+                    const name = prompt('请输入新项目的名称 (Enter new project name):', '未命名新项目');
+                    if (name && name.trim() !== '') {
+                        projects.value.push({
+                            id: Date.now(),
+                            name: name.trim(),
+                            articles:[],
+                            characters:[],
+                            inspirations:[]
+                        });
+                        switchProject(projects.value.length - 1);
+                    }
+                };
+
+                const switchProject = (index) => {
+                    currentProjectIndex.value = index;
+                    currentArticleIndex.value = 0;
+                    currentCharIndex.value = 0;
+                    activeTab.value = 'outline'; // Auto switch to outline so they can write
+                    currentMainView.value = 'editor';
+                };
+
+                // Article / Editor Logic
+                const currentArticleIndex = ref(0);
+                const currentArticle = computed(() => currentProject.value.articles[currentArticleIndex.value]);
+                const wordCount = computed(() => currentArticle.value?.content ? currentArticle.value.content.replace(/\s/g, '').length : 0);
+
+                const createNewArticle = () => {
+                    currentProject.value.articles.push({ title: '', content: '', scenes:[] });
+                    currentArticleIndex.value = currentProject.value.articles.length - 1;
+                    currentMainView.value = 'editor';
+                    activeTab.value = 'outline';
+                };
+
+                const loadArticle = (index) => {
+                    currentArticleIndex.value = index;
+                    currentMainView.value = 'editor';
+                };
+
+                // Scene Logic
+                const completedScenesCount = (article) => {
+                    return article.scenes ? article.scenes.filter(s => s.isWritten).length : 0;
+                };
+
+                const addScene = () => {
+                    if (currentArticle.value) {
+                        currentArticle.value.scenes.push({ title: '', desc: '', isWritten: false });
+                    }
+                };
+
+                const deleteScene = (index) => {
+                    if(confirm('确定要删除这个场次吗？')) {
+                        currentArticle.value.scenes.splice(index, 1);
+                    }
+                };
+
+                // Character Logic
+                const currentCharIndex = ref(0);
+                const currentCharacter = computed(() => currentProject.value.characters[currentCharIndex.value]);
+
+                const editCharacter = (index) => {
+                    currentCharIndex.value = index;
+                    currentMainView.value = 'character';
+                };
+
+                const createNewCharacter = () => {
+                    const seed = Math.random().toString(36).substring(7);
+                    currentProject.value.characters.push({
+                        name: '', role: '', avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${seed}`,
+                        desire: '', weakness: '', skills: '', achievements: '', traits: '', experiences: ''
+                    });
+                    currentCharIndex.value = currentProject.value.characters.length - 1;
+                    currentMainView.value = 'character';
+                };
+
+                // Inspiration Logic (Updated with Strength/Type)
+                const newInspiration = reactive({
+                    content: '',
+                    type: '情节',
+                    strength: '1'
+                });
+
+                const saveInspiration = () => {
+                    if(newInspiration.content.trim()) {
+                        currentProject.value.inspirations.unshift({
+                            content: newInspiration.content,
+                            type: newInspiration.type,
+                            strength: parseInt(newInspiration.strength)
+                        });
+                        newInspiration.content = '';
+                        newInspiration.type = '情节';
+                        newInspiration.strength = '1';
+                    }
+                };
+
+                return {
+                    activeTab, currentMainView, showSceneTracker,
+                    projects, currentProjectIndex, currentProject, createNewProject, switchProject,
+                    currentArticleIndex, currentArticle, wordCount, createNewArticle, loadArticle,
+                    completedScenesCount, addScene, deleteScene,
+                    currentCharIndex, currentCharacter, editCharacter, createNewCharacter,
+                    newInspiration, saveInspiration
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
